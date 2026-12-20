@@ -6,7 +6,6 @@ import {
   type RankMovement,
   type ChangelogEntry,
 } from "@/lib/rankings";
-import { RetryButton } from "./retry-button";
 
 export const metadata: Metadata = {
   title: "Changelog - Cambrian Pickleball Rankings",
@@ -333,15 +332,12 @@ async function ChangelogList() {
           The rankings changelog could not be loaded right now. Please try again
           shortly.
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <RetryButton />
-          <Link
-            href="/rankings"
-            className="soft-button inline-block rounded-full px-6 py-2.5 text-sm font-semibold"
-          >
-            Back to Rankings
-          </Link>
-        </div>
+        <Link
+          href="/rankings"
+          className="soft-button inline-block rounded-full px-6 py-2.5 text-sm font-semibold"
+        >
+          Back to Rankings
+        </Link>
       </aside>
     );
   }

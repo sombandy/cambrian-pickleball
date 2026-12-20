@@ -31,10 +31,10 @@ function apiHeaders(): HeadersInit {
   return key ? { Authorization: `Bearer ${key}` } : {};
 }
 
-// Derive the rankings API base URL from DUPR_API_BASE_URL or RANKINGS_API_URL
+// Derive the rankings API base URL from the leaderboard URL, so the API key only goes to that host.
 // e.g. https://cambriandupr.vercel.app/api/leaderboard -> https://cambriandupr.vercel.app
 function rankingsApiBase(): string | null {
-  const baseUrl = process.env.DUPR_API_BASE_URL || process.env.RANKINGS_API_URL;
+  const baseUrl = process.env.RANKINGS_API_URL;
   if (!baseUrl) return null;
   return baseUrl.replace(/\/api\/leaderboard\/?$/, "").replace(/\/+$/, "");
 }
@@ -166,26 +166,24 @@ export type ScoreCorrection = z.infer<typeof ScoreCorrectionSchema>;
 export type TournamentRecap = z.infer<typeof TournamentRecapSchema>;
 export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
 
+// Returns null only when the API is not configured, or when it fails during `next build`
+// (so a backend outage doesn't break deploys). Any other failure throws: when a background
+// revalidation throws, Next keeps serving the last good page instead of caching an error page.
 export async function getChangelog(): Promise<ChangelogEntry[] | null> {
   const apiBase = rankingsApiBase();
   if (!apiBase) return null;
 
-  const changelogUrl = `${apiBase}/api/changelog`;
-
   try {
-    const res = await fetch(changelogUrl, {
+    const res = await fetch(`${apiBase}/api/changelog`, {
       headers: apiHeaders(),
       next: { revalidate: RANKINGS_REVALIDATE_SECONDS, tags: ["changelog"] },
       signal: AbortSignal.timeout(8000),
     });
-    if (!res.ok) {
-      console.error(`Failed to fetch changelog: HTTP ${res.status}`);
-      return null;
-    }
-    const data: unknown = await res.json();
-    return z.array(ChangelogEntrySchema).parse(data);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return z.array(ChangelogEntrySchema).parse(await res.json());
   } catch (err) {
     console.error("Failed to fetch changelog:", err);
-    return null;
+    if (process.env.NEXT_PHASE === "phase-production-build") return null;
+    throw err;
   }
 }
