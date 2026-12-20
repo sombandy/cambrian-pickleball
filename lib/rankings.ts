@@ -22,6 +22,9 @@ const LeaderboardEntrySchema = z.object({
 
 export type LeaderboardEntry = z.infer<typeof LeaderboardEntrySchema>;
 
+// Cache rankings API responses for 15 minutes.
+const RANKINGS_REVALIDATE_SECONDS = 900;
+
 // The leaderboard API requires this key. It's read on the server only and never sent to the browser.
 function apiHeaders(): HeadersInit {
   const key = process.env.LEADERBOARD_API_KEY;
@@ -43,7 +46,7 @@ export async function getLeaderboard(): Promise<LeaderboardEntry[] | null> {
   try {
     const res = await fetch(url, {
       headers: apiHeaders(),
-      next: { revalidate: 3600, tags: ["rankings"] },
+      next: { revalidate: RANKINGS_REVALIDATE_SECONDS, tags: ["rankings"] },
     });
     if (!res.ok) return null;
     const data: unknown = await res.json();
@@ -95,7 +98,7 @@ export async function getPlayerHistory(
   try {
     const res = await fetch(playerUrl, {
       headers: apiHeaders(),
-      next: { revalidate: 3600, tags: ["player-history"] },
+      next: { revalidate: RANKINGS_REVALIDATE_SECONDS, tags: ["player-history"] },
     });
     if (!res.ok) return null;
     return PlayerHistorySchema.parse(await res.json());
@@ -172,7 +175,7 @@ export async function getChangelog(): Promise<ChangelogEntry[] | null> {
   try {
     const res = await fetch(changelogUrl, {
       headers: apiHeaders(),
-      cache: "no-store",
+      next: { revalidate: RANKINGS_REVALIDATE_SECONDS, tags: ["changelog"] },
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
