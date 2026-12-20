@@ -28,6 +28,14 @@ function apiHeaders(): HeadersInit {
   return key ? { Authorization: `Bearer ${key}` } : {};
 }
 
+// Derive the rankings API base URL from DUPR_API_BASE_URL or RANKINGS_API_URL
+// e.g. https://cambriandupr.vercel.app/api/leaderboard -> https://cambriandupr.vercel.app
+function rankingsApiBase(): string | null {
+  const baseUrl = process.env.DUPR_API_BASE_URL || process.env.RANKINGS_API_URL;
+  if (!baseUrl) return null;
+  return baseUrl.replace(/\/api\/leaderboard\/?$/, "").replace(/\/+$/, "");
+}
+
 export async function getLeaderboard(): Promise<LeaderboardEntry[] | null> {
   const url = process.env.RANKINGS_API_URL;
   if (!url) return null;
@@ -79,12 +87,9 @@ export type PlayerHistoryData = z.infer<typeof PlayerHistorySchema>;
 export async function getPlayerHistory(
   playerName: string
 ): Promise<PlayerHistoryData | null> {
-  const baseUrl = process.env.RANKINGS_API_URL;
-  if (!baseUrl) return null;
+  const apiBase = rankingsApiBase();
+  if (!apiBase) return null;
 
-  // Derive the player API URL from the leaderboard URL
-  // e.g. https://cambriandupr.vercel.app/api/leaderboard -> https://cambriandupr.vercel.app/api/player/NAME
-  const apiBase = baseUrl.replace(/\/api\/leaderboard\/?$/, "");
   const playerUrl = `${apiBase}/api/player/${encodeURIComponent(playerName)}`;
 
   try {
@@ -95,6 +100,89 @@ export async function getPlayerHistory(
     if (!res.ok) return null;
     return PlayerHistorySchema.parse(await res.json());
   } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Changelog — fetched from the cambriandupr API                      */
+/* ------------------------------------------------------------------ */
+
+const RankMovementSchema = z.object({
+  player: z.string(),
+  before: z.number(),
+  after: z.number(),
+  type: z.enum(["up", "down", "new"]),
+});
+
+const NewMatchSchema = z.object({
+  tournament: z.string(),
+  team1: z.string(),
+  team1Score: z.number(),
+  team2: z.string(),
+  team2Score: z.number(),
+  winner: z.string(),
+});
+
+const ScoreCorrectionSchema = z.object({
+  tournament: z.string(),
+  team1: z.string(),
+  team2: z.string(),
+  scoreBefore: z.string(),
+  scoreAfter: z.string(),
+  notes: z.string().optional(),
+});
+
+const TournamentRecapSchema = z.object({
+  name: z.string(),
+  location: z.string(),
+  matches: z.number(),
+  players: z.number(),
+  funStats: z
+    .array(
+      z.object({
+        label: z.string(),
+        text: z.string(),
+      })
+    )
+    .optional(),
+});
+
+const ChangelogEntrySchema = z.object({
+  date: z.string(),
+  summary: z.string(),
+  tournament: TournamentRecapSchema.optional(),
+  newMatches: z.array(NewMatchSchema).optional(),
+  scoreCorrections: z.array(ScoreCorrectionSchema).optional(),
+  rankMovements: z.array(RankMovementSchema).optional(),
+});
+
+export type RankMovement = z.infer<typeof RankMovementSchema>;
+export type NewMatch = z.infer<typeof NewMatchSchema>;
+export type ScoreCorrection = z.infer<typeof ScoreCorrectionSchema>;
+export type TournamentRecap = z.infer<typeof TournamentRecapSchema>;
+export type ChangelogEntry = z.infer<typeof ChangelogEntrySchema>;
+
+export async function getChangelog(): Promise<ChangelogEntry[] | null> {
+  const apiBase = rankingsApiBase();
+  if (!apiBase) return null;
+
+  const changelogUrl = `${apiBase}/api/changelog`;
+
+  try {
+    const res = await fetch(changelogUrl, {
+      headers: apiHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      console.error(`Failed to fetch changelog: HTTP ${res.status}`);
+      return null;
+    }
+    const data: unknown = await res.json();
+    return z.array(ChangelogEntrySchema).parse(data);
+  } catch (err) {
+    console.error("Failed to fetch changelog:", err);
     return null;
   }
 }
