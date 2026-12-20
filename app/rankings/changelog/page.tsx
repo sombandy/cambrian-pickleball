@@ -8,8 +8,6 @@ import {
 } from "@/lib/rankings";
 import { RetryButton } from "./retry-button";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
   title: "Changelog - Cambrian Pickleball Rankings",
   description: "History of ranking updates, score corrections, and match data changes",
