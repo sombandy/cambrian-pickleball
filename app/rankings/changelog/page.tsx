@@ -1,10 +1,14 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  changelogEntries,
+  getChangelog,
   type RankMovement,
   type ChangelogEntry,
-} from "@/lib/changelog";
+} from "@/lib/rankings";
+import { RetryButton } from "./retry-button";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Changelog - Cambrian Pickleball Rankings",
@@ -13,6 +17,7 @@ export const metadata: Metadata = {
 
 function formatDate(dateStr: string): string {
   const date = new Date(dateStr + "T00:00:00Z");
+  if (Number.isNaN(date.getTime())) return dateStr;
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "long",
@@ -157,8 +162,8 @@ function ChangelogCard({ entry }: { entry: ChangelogEntry }) {
                 </div>
               </div>
             )}
-            {entry.tournament.funStats?.map((stat) => (
-              <div key={stat.label} className="flex items-center gap-3">
+            {entry.tournament.funStats?.map((stat, i) => (
+              <div key={`${stat.label}-${i}`} className="flex items-center gap-3">
                 <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-amber-50 text-amber-600 shrink-0">
                   <FlameIcon />
                 </div>
@@ -287,6 +292,85 @@ function ChangelogCard({ entry }: { entry: ChangelogEntry }) {
   );
 }
 
+function ChangelogCardsSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading recent changes">
+      {[0, 1].map((idx) => (
+        <div
+          key={idx}
+          className="surface-card rounded-[30px] p-6 sm:p-8 animate-pulse"
+        >
+          <div className="mb-5 space-y-2.5">
+            <div className="h-3 w-28 rounded-full bg-court-soft" />
+            <div className="h-6 w-2/3 rounded-lg bg-outline/70" />
+            <div className="h-3.5 w-36 rounded-full bg-outline/50" />
+          </div>
+          <div className="h-20 w-full rounded-2xl bg-court-soft/60 mb-5" />
+          <div className="space-y-2.5">
+            <div className="h-4 w-5/6 rounded-md bg-outline/50" />
+            <div className="h-4 w-3/4 rounded-md bg-outline/40" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+async function ChangelogList() {
+  const entries = await getChangelog();
+
+  if (entries === null) {
+    return (
+      <aside
+        role="alert"
+        className="surface-card rounded-[30px] p-6 sm:p-8 text-center"
+      >
+        <p className="text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-court mb-2">
+          Changelog temporarily unavailable
+        </p>
+        <p className="font-display text-xl font-semibold text-ink mb-2">
+          Could not load recent changes
+        </p>
+        <p className="text-sm text-muted max-w-md mx-auto mb-6">
+          The rankings changelog could not be loaded right now. Please try again
+          shortly.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <RetryButton />
+          <Link
+            href="/rankings"
+            className="soft-button inline-block rounded-full px-6 py-2.5 text-sm font-semibold"
+          >
+            Back to Rankings
+          </Link>
+        </div>
+      </aside>
+    );
+  }
+
+  if (entries.length === 0) {
+    return (
+      <div className="surface-card rounded-[30px] p-8 text-center">
+        <p className="font-display text-lg font-semibold text-ink mb-1">
+          No changes recorded yet
+        </p>
+        <p className="text-sm text-muted">
+          Ranking updates and score corrections will appear here as tournaments
+          are added.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {entries.map((entry, idx) => (
+        <ChangelogCard key={`${entry.date}-${entry.summary}-${idx}`} entry={entry} />
+      ))}
+    </>
+  );
+}
+
 export default function ChangelogPage() {
   return (
     <main className="pb-16 space-y-6">
@@ -320,9 +404,9 @@ export default function ChangelogPage() {
         </p>
       </header>
 
-      {changelogEntries.map((entry, idx) => (
-        <ChangelogCard key={idx} entry={entry} />
-      ))}
+      <Suspense fallback={<ChangelogCardsSkeleton />}>
+        <ChangelogList />
+      </Suspense>
     </main>
   );
 }
